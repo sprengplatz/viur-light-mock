@@ -26,6 +26,12 @@ classifiers = [
 ]
 dependencies = [
     "pytest>=8.0",
+    # Review Wichtig 3: overlay.py imports `pymongo.errors.OperationFailure` at
+    # module level, and __init__.py imports overlay unconditionally - the
+    # Mongo overlay is the only overlay mode left since the MongoDB driver
+    # migration (Task 11), so pymongo is a real, always-needed dependency now,
+    # not something that should only ever arrive via the `overlay` extra.
+    "pymongo>=4.6,<5",
 ]
 
 [project.optional-dependencies]

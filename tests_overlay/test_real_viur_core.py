@@ -15,9 +15,10 @@ def test_viur_core_db_is_the_real_package_not_our_stand_in():
     assert "light_mock" not in db.__file__
 
 
-def test_query_class_exposes_the_seams_the_overlay_patches():
-    """The overlay hangs off these three. A viur rename must fail loudly here,
-    not silently downstream."""
+def test_query_class_exposes_the_seams_query_execution_tests_rely_on():
+    """``test_query_execution.py`` runs real queries through these three and
+    ``_entryMatchesQuery`` below (multi-query merge, fulltext post-filtering).
+    A viur rename must fail loudly here, not silently downstream."""
     import viur.core.db as db
 
     assert hasattr(db.Query, "_run_single_filter_query")
@@ -29,12 +30,3 @@ def test_query_module_exposes_the_filter_matcher_we_reuse():
     import viur.core.db.query as query
 
     assert callable(query._entryMatchesQuery)
-
-
-def test_datastore_client_was_built_without_real_credentials():
-    """Belt and braces: the client exists (viur needs it for ``Key.__init__``)
-    but carries anonymous credentials, so it cannot authenticate anywhere."""
-    from google.auth.credentials import AnonymousCredentials
-    import viur.core.db.transport as transport
-
-    assert isinstance(transport.__client__._credentials, AnonymousCredentials)
