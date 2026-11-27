@@ -191,12 +191,12 @@ def _matches(doc: dict, flt: dict) -> bool:
                     # Werten gehoert, denn dann IST das fehlende Feld genau der
                     # ausgeschlossene Wert. Ohne diese Ausnahme wuerde
                     # ``{feld: {"$ne": None}}`` (die Ersatzbedingung fuer
-                    # ``$gt``-gegen-``None`` in ``query._range_condition``,
-                    # Blocker aus dem Abschluss-Review) ein fehlendes Feld
+                    # ``$gt``-gegen-``None`` in den Keyset-Bedingungen von
+                    # ``db.utils.after_condition``) ein fehlendes Feld
                     # faelschlich immer wieder treffen und die Keyset-Fortsetzung
                     # in eine Endlosschleife schicken - gegen mongomock verifiziert
                     # (``{v: {"$ne": None}}`` matcht dort weder "null" noch
-                    # "missing", siehe final-fix-report.md).
+                    # "missing").
                     if cond.get("$ne", False) is None or None in cond.get("$nin", ()):
                         return False
                     continue
@@ -530,6 +530,31 @@ class _FakeCollection:
         _id = existing["_id"] if existing else doc["_id"]
         self._docs[_id] = _to_bson_like(doc)
 
+    def update_one(self, flt, update, upsert=False, session=None):
+        """Only ``{"$set": {path: value}}`` as ``viur.core.db.update`` sends it; dotted paths create the
+        intermediate documents, like MongoDB. Returns an object with ``matched_count``."""
+        (op, changes), = update.items()
+        if op != "$set" or upsert:
+            raise NotImplementedError(f"fake mongo: update_one with {op} / upsert={upsert}")
+        existing = self.find_one(flt)
+        if existing is None:
+            return types.SimpleNamespace(matched_count=0, modified_count=0)
+        doc = self._docs[existing["_id"]]
+        for path, value in changes.items():
+            *parents, leaf = path.split(".")
+            target = doc
+            for part in parents:
+                target = target.setdefault(part, {})
+            target[leaf] = _to_bson_like(value)
+        return types.SimpleNamespace(matched_count=1, modified_count=1)
+
+    def find_one_and_delete(self, flt, session=None):
+        """Removes and returns the first matching document, or None."""
+        existing = self.find_one(flt)
+        if existing is not None:
+            self._docs.pop(existing["_id"], None)
+        return existing
+
     def delete_many(self, flt, session=None):
         for d in list(self.find(flt)):
             self._docs.pop(d["_id"], None)
@@ -597,7 +622,7 @@ class _FakeCollection:
         """Mirrors pymongo: errors are collected into ``BulkWriteError.details["writeErrors"]``
         (``index``, ``code``, ``errmsg``). ``ordered=True`` stops at the first error, ``ordered=False``
         applies every remaining operation first. A duplicate ``InsertOne`` is code 11000 — the case
-        ``viur.core.db.transport._put_many`` relies on to resolve a check-then-insert race.
+        ``viur.core.db.transport.put`` relies on to resolve a check-then-insert race.
 
         pymongo.ReplaceOne / DeleteOne / InsertOne carry their arguments as ``_filter`` /
         ``_doc`` / ``_upsert`` — verified against the installed pymongo (4.18.1)."""

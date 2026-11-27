@@ -335,12 +335,15 @@ def test_count_applies_the_filters(monkeypatch):
     assert db.Query("thing").filter("n >=", 3).count() == 2
 
 
-# test_count_is_capped_by_up_to removed here (Fix-Runde 1): ``Query.count``
-# accepts an ``up_to`` parameter but its body never reads it — the cap was
-# lost somewhere between the Datastore-era aggregation query and the current
-# ``count(qd.kind, _to_mongo_filter(...))`` call. Reproducing a cap in the
-# fake would again restate behaviour production does not have. Flagged as a
-# finding in the Task 11 report rather than silently dropped.
+def test_count_is_capped_by_up_to(monkeypatch):
+    """``Query.count(up_to=...)`` hands the cap to MongoDB instead of counting every hit."""
+    import viur.core.db as db
+    state = install_mongo_overlay(monkeypatch)
+    for i in range(5):
+        _seed(state, "thing", i, n=i)
+
+    assert db.Query("thing").count(up_to=2) == 2
+    assert db.Query("thing").filter("n >=", 3).count(up_to=10) == 2
 
 
 def test_db_count_takes_a_bare_kind(monkeypatch):
